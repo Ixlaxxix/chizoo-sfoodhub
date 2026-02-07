@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chizoo Hub | Command Centre</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #fbbf24; --bg: #020617; }
+        body { font-family: 'Inter', sans-serif; background: var(--bg); color: #fff; }
+        .serif { font-family: 'Playfair Display', serif; }
+        .glass { background: rgba(255, 255, 255, 0.03); border: 1px solid rgba(255,255,255,0.08); backdrop-filter: blur(12px); }
+        .btn-action { background: var(--accent); color: #000; font-weight: 800; transition: 0.3s; text-transform: uppercase; letter-spacing: 1px; }
+        .btn-action:hover { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(251, 191, 36, 0.3); }
+        input, select, textarea { background: rgba(0,0,0,0.4); border: 1px solid rgba(255,255,255,0.1); color: #fff; padding: 12px; border-radius: 6px; width: 100%; outline: none; font-size: 14px; }
+        input:focus { border-color: var(--accent); }
+    </style>
+</head>
+<body class="p-4 md:p-10">
+    <div class="max-w-6xl mx-auto">
+        <header class="mb-10">
+            <h1 class="serif text-4xl text-yellow-500">Hub Control</h1>
+            <p class="text-gray-500 uppercase tracking-widest text-[10px] mt-2">Signatures • Partners • Victoria Island Logistics</p>
+        </header>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8">
+            <div class="glass p-8 rounded-2xl border-t-2 border-yellow-500">
+                <h2 class="serif text-2xl mb-6">Chef's Signature Gallery</h2>
+                <div class="space-y-4">
+                    <input type="text" id="sig-name" placeholder="Dish Name (e.g. Truffle Jollof)">
+                    <textarea id="sig-desc" placeholder="Luxury Description" class="h-20"></textarea>
+                    <input type="number" id="sig-price" placeholder="Price (₦)">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-[10px] text-gray-500 uppercase">Upload Signature Photo</label>
+                        <input type="file" id="sig-file" accept="image/*" class="text-xs">
+                    </div>
+                    <button onclick="uploadSignature()" id="sig-btn" class="btn-action w-full py-4 rounded">Inject to Carousel</button>
+                </div>
+            </div>
+
+            <div class="glass p-8 rounded-2xl border-t-2 border-blue-500">
+                <h2 class="serif text-2xl mb-6">Partner Marketplace</h2>
+                <div class="space-y-4">
+                    <select id="vendor-select">
+                        <option value="">Choose Partner Seller</option>
+                    </select>
+                    <input type="text" id="p-name" placeholder="Dish Name">
+                    <input type="number" id="p-price" placeholder="Price (₦)">
+                    <div class="flex flex-col gap-2">
+                        <label class="text-[10px] text-gray-500 uppercase">Upload Dish Photo</label>
+                        <input type="file" id="p-file" accept="image/*" class="text-xs">
+                    </div>
+                    <button onclick="uploadPartnerFood()" id="p-btn" class="btn-action w-full py-4 rounded">Post to Hub Menu</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="mt-12 glass rounded-2xl overflow-hidden">
+            <table class="w-full text-left">
+                <thead class="bg-white/5 text-[10px] uppercase text-gray-500 tracking-widest">
+                    <tr><th class="p-4">Asset</th><th class="p-4">Type</th><th class="p-4">Price</th><th class="p-4"></th></tr>
+                </thead>
+                <tbody id="inventory-list" class="text-sm"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <script>
+        // Replace with your keys
+        const _supabase = supabase.createClient('https://dmlczdvgkjdujpaljglv.supabase.co', 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRtbGN6ZHZna2pkdWpwYWxqZ2x2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA0MDA1NzUsImV4cCI6MjA4NTk3NjU3NX0.vGiAdkHtw62TIefL1CjE6pg8MNYGhlldzd-ycuoVIak');
+
+        async function uploadSignature() {
+            const btn = document.getElementById('sig-btn');
+            const file = document.getElementById('sig-file').files[0];
+            const name = document.getElementById('sig-name').value;
+            const price = document.getElementById('sig-price').value;
+            const desc = document.getElementById('sig-desc').value;
+
+            if(!file || !name) return alert("Fill signature details");
+            btn.innerText = "UPLOADING..."; btn.disabled = true;
+
+            try {
+                const path = `signatures/${Date.now()}-${file.name}`;
+                await _supabase.storage.from('food-images').upload(path, file);
+                const { data: url } = _supabase.storage.from('food-images').getPublicUrl(path);
+                await _supabase.from('signatures').insert([{ name, price, description: desc, image_url: url.publicUrl }]);
+                location.reload();
+            } catch(e) { alert(e.message); btn.disabled = false; }
+        }
+
+        async function uploadPartnerFood() {
+            const btn = document.getElementById('p-btn');
+            const vendorId = document.getElementById('vendor-select').value;
+            const file = document.getElementById('p-file').files[0];
+            const name = document.getElementById('p-name').value;
+            const price = document.getElementById('p-price').value;
+
+            if(!vendorId || !file) return alert("Select partner and file");
+            btn.innerText = "INJECTING..."; btn.disabled = true;
+
+            try {
+                const path = `hub/${Date.now()}-${file.name}`;
+                await _supabase.storage.from('food-images').upload(path, file);
+                const { data: url } = _supabase.storage.from('food-images').getPublicUrl(path);
+                await _supabase.from('menu').insert([{ name, price, image_url: url.publicUrl, vendor_id: vendorId }]);
+                location.reload();
+            } catch(e) { alert(e.message); btn.disabled = false; }
+        }
+
+        async function loadData() {
+            const { data: vendors } = await _supabase.from('vendors').select('*');
+            const { data: signatures } = await _supabase.from('signatures').select('*');
+            const { data: menu } = await _supabase.from('menu').select('*, vendors(name)');
+
+            const select = document.getElementById('vendor-select');
+            vendors?.forEach(v => select.innerHTML += `<option value="${v.id}">${v.name}</option>`);
+
+            const list = document.getElementById('inventory-list');
+            let html = '';
+            signatures?.forEach(s => {
+                html += `<tr class="border-b border-white/5">
+                    <td class="p-4 font-bold text-yellow-500">${s.name}</td>
+                    <td class="p-4 text-[10px] uppercase">Signature</td>
+                    <td class="p-4 font-mono">₦${Number(s.price).toLocaleString()}</td>
+                    <td class="p-4 text-right"><button onclick="del('signatures', '${s.id}')" class="text-red-500">×</button></td>
+                </tr>`;
+            });
+            menu?.forEach(m => {
+                html += `<tr class="border-b border-white/5">
+                    <td class="p-4 font-bold">${m.name}</td>
+                    <td class="p-4 text-[10px] uppercase">${m.vendors?.name || 'Partner'}</td>
+                    <td class="p-4 font-mono">₦${Number(m.price).toLocaleString()}</td>
+                    <td class="p-4 text-right"><button onclick="del('menu', '${m.id}')" class="text-red-500">×</button></td>
+                </tr>`;
+            });
+            list.innerHTML = html;
+        }
+
+        async function del(table, id) { if(confirm("Remove?")) { await _supabase.from(table).delete().eq('id', id); location.reload(); } }
+        loadData();
+    </script>
+</body>
+</html>

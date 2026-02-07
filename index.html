@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chizoo’s Food Hub | VI Marketplace</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Inter:wght@300;400;700&display=swap" rel="stylesheet">
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0a0a0a; color: white; scroll-behavior: smooth; }
+        .serif { font-family: 'Playfair Display', serif; }
+        .gold-text { color: #fbbf24; }
+        .glass { background: rgba(0,0,0,0.7); backdrop-filter: blur(15px); border-bottom: 1px solid rgba(255,255,255,0.1); }
+        
+        /* Hero Carousel Animations */
+        .hero-slide { transition: opacity 1s ease-in-out, transform 1.2s ease-out; opacity: 0; position: absolute; inset: 0; pointer-events: none; }
+        .hero-slide.active { opacity: 1; position: relative; pointer-events: auto; transform: scale(1.02); }
+        
+        .btn-luxury { 
+            background: #fbbf24; color: black; font-weight: 800; 
+            transition: 0.3s; text-transform: uppercase; letter-spacing: 1px;
+        }
+        .btn-luxury:hover { transform: translateY(-3px); box-shadow: 0 10px 30px rgba(251,191,36,0.4); }
+        
+        /* Cart Sidebar */
+        #cart-sidebar { background: linear-gradient(135deg, #111, #050505); border-left: 1px solid rgba(255,255,255,0.1); }
+    </style>
+</head>
+<body>
+
+    <nav class="fixed top-0 w-full z-[100] p-6 glass flex justify-between items-center">
+        <div class="flex flex-col">
+            <h1 class="serif text-2xl gold-text leading-none">CHIZOO'S HUB</h1>
+            <p class="text-[9px] uppercase tracking-[0.3em] opacity-50">Victoria Island</p>
+        </div>
+        <button onclick="toggleCart()" class="relative p-2 hover:bg-white/5 rounded-full transition">
+            <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M16 11V7a4 4 0 118 0v4M5 9h14l1 12H4L5 9z"/></svg>
+            <span id="cart-count" class="absolute top-0 right-0 bg-green-500 text-black text-[10px] font-bold h-4 w-4 rounded-full flex items-center justify-center">0</span>
+        </button>
+    </nav>
+
+    <section id="hero-container" class="relative h-[90vh] flex items-center overflow-hidden bg-black">
+        <div class="absolute inset-0 flex items-center justify-center">
+            <p class="serif italic text-gray-600 animate-pulse">Preparing the Chef's Gallery...</p>
+        </div>
+    </section>
+
+    <section class="container mx-auto py-24 px-6">
+        <div class="flex items-center gap-6 mb-16">
+            <h2 class="serif text-4xl whitespace-nowrap">Local Partners</h2>
+            <div class="h-[1px] w-full bg-white/10"></div>
+        </div>
+        <div id="menu-grid" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-12">
+            </div>
+    </section>
+
+    <div id="cart-sidebar" class="fixed right-0 top-0 h-full w-full md:w-[450px] shadow-2xl transform translate-x-full transition-transform duration-500 z-[110] p-10 flex flex-col">
+        <div class="flex justify-between items-center mb-10">
+            <h2 class="serif text-3xl">Your Order</h2>
+            <button onclick="toggleCart()" class="text-4xl hover:text-yellow-500 transition">&times;</button>
+        </div>
+        
+        <div id="cart-items" class="flex-grow space-y-6 overflow-y-auto mb-6 pr-2"></div>
+
+        <div class="border-t border-white/10 pt-8">
+            <div class="flex justify-between items-center mb-8">
+                <span class="text-xs uppercase tracking-widest text-gray-500">Total Amount</span>
+                <span id="total-price" class="gold-text text-3xl font-bold">₦0</span>
+            </div>
+            <input type="text" id="cust-name" placeholder="FULL NAME" class="w-full bg-white/5 border border-white/10 p-4 mb-4 rounded-lg outline-none focus:border-yellow-500">
+            <input type="text" id="cust-address" placeholder="VI DELIVERY ADDRESS" class="w-full bg-white/5 border border-white/10 p-4 mb-10 rounded-lg outline-none focus:border-yellow-500">
+            <button onclick="checkout()" id="checkout-btn" class="w-full btn-luxury py-5 rounded-xl text-sm">Send Order to WhatsApp</button>
+        </div>
+    </div>
+
+    <script>
+        // --- INITIALIZATION ---
+        const SUPABASE_URL = 'https://dmlczdvgkjdujpaljglv.supabase.co';
+        const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRtbGN6ZHZna2pkdWpwYWxqZ2x2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzA0MDA1NzUsImV4cCI6MjA4NTk3NjU3NX0.vGiAdkHtw62TIefL1CjE6pg8MNYGhlldzd-ycuoVIak';
+        const _supabase = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+        let signatures = [];
+        let cart = [];
+        let slideIndex = 0;
+
+        // --- CORE FUNCTIONS ---
+        async function startApp() {
+            try {
+                const { data: sigs } = await _supabase.from('signatures').select('*');
+                const { data: menu } = await _supabase.from('menu').select('*, vendors(name)');
+
+                if(sigs && sigs.length > 0) {
+                    signatures = sigs;
+                    renderCarousel();
+                    startCarouselLogic();
+                }
+                
+                if(menu) {
+                    renderMenu(menu);
+                }
+            } catch (err) {
+                console.error("Hub Error:", err);
+            }
+        }
+
+        function renderCarousel() {
+            const container = document.getElementById('hero-container');
+            container.innerHTML = signatures.map((s, i) => `
+                <div class="hero-slide ${i === 0 ? 'active' : ''}" 
+                     style="background: linear-gradient(to right, #000 35%, transparent), url('${s.image_url}') center/cover">
+                    <div class="container mx-auto px-6 h-full flex flex-col justify-center">
+                        <span class="gold-text uppercase tracking-[0.4em] text-xs mb-4 font-bold">Signature Series</span>
+                        <h1 class="serif text-6xl md:text-8xl mb-6 max-w-3xl leading-tight">${s.name}</h1>
+                        <p class="text-gray-400 text-lg mb-10 max-w-lg font-light">${s.description || ''}</p>
+                        <button onclick="addToCart('${s.name}', ${s.price})" class="btn-luxury px-12 py-5 rounded-full text-xs self-start">Reserve Dish — ₦${Number(s.price).toLocaleString()}</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderMenu(items) {
+            const grid = document.getElementById('menu-grid');
+            grid.innerHTML = items.map(m => `
+                <div class="group cursor-pointer">
+                    <div class="relative overflow-hidden rounded-2xl aspect-[3/4] mb-6">
+                        <img src="${m.image_url}" class="object-cover w-full h-full group-hover:scale-110 transition duration-1000 opacity-80 group-hover:opacity-100">
+                        <div class="absolute top-4 left-4 bg-black/60 backdrop-blur-md border border-white/10 px-3 py-1 rounded text-[10px] uppercase gold-text font-bold tracking-widest">
+                            ${m.vendors?.name || 'VI Partner'}
+                        </div>
+                    </div>
+                    <div class="flex justify-between items-start">
+                        <h3 class="serif text-xl tracking-wide">${m.name}</h3>
+                        <p class="font-bold gold-text">₦${Number(m.price).toLocaleString()}</p>
+                    </div>
+                    <button onclick="addToCart('${m.name}', ${m.price})" class="mt-6 w-full border border-white/10 py-3 rounded-xl text-[10px] uppercase font-bold tracking-widest hover:bg-white hover:text-black transition">Add to Tray</button>
+                </div>
+            `).join('');
+        }
+
+        // --- CAROUSEL LOGIC ---
+        function startCarouselLogic() {
+            setInterval(() => {
+                const slides = document.querySelectorAll('.hero-slide');
+                slides[slideIndex].classList.remove('active');
+                slideIndex = (slideIndex + 1) % slides.length;
+                slides[slideIndex].classList.add('active');
+            }, 6000);
+        }
+
+        // --- CART & CHECKOUT ---
+        function toggleCart() { document.getElementById('cart-sidebar').classList.toggle('translate-x-full'); }
+
+        function addToCart(name, price) {
+            cart.push({ name, price });
+            document.getElementById('cart-count').innerText = cart.length;
+            updateCartDisplay();
+            if(cart.length === 1) toggleCart();
+        }
+
+        function updateCartDisplay() {
+            const list = document.getElementById('cart-items');
+            let total = 0;
+            list.innerHTML = cart.map(item => {
+                total += item.price;
+                return `<div class="flex justify-between items-center"><p class="serif text-lg">${item.name}</p><span class="text-sm font-bold">₦${item.price.toLocaleString()}</span></div>`;
+            }).join('');
+            document.getElementById('total-price').innerText = `₦${total.toLocaleString()}`;
+        }
+
+        async function checkout() {
+            const name = document.getElementById('cust-name').value;
+            const addr = document.getElementById('cust-address').value;
+            if(!name || !addr || cart.length === 0) return alert("Please provide delivery details.");
+
+            const btn = document.getElementById('checkout-btn');
+            btn.innerText = "Processing Order...";
+            
+            // Log to Supabase for your Admin Stats
+            const { error } = await _supabase.from('orders').insert([{
+                customer_name: name,
+                address: addr,
+                items: cart,
+                total_price: cart.reduce((s, i) => s + i.price, 0)
+            }]);
+
+            let whatsappMsg = `*NEW HUB ORDER*%0A*Client:* ${name}%0A*Address:* ${addr}%0A%0A*Items:*%0A` + cart.map(i => `- ${i.name}`).join('%0A');
+            window.open(`https://wa.me/2349150437685?text=${whatsappMsg}`, '_blank');
+            location.reload();
+        }
+
+        // RUN APP
+        startApp();
+    </script>
+</body>
+</html>
